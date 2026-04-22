@@ -17,6 +17,14 @@ import java.io.IOException;
  */
 public class NatxClient {
 
+    // 最大帧长度：100MB + 一些额外空间用于 metaData 和长度字段
+    private static final int MAX_FRAME_LENGTH = 100 * 1024 * 1024 + 1024 * 1024;
+    
+    // 超时配置（单位：秒）
+    private static final int READER_IDLE_TIME = 300;   // 读空闲超时：5分钟
+    private static final int WRITER_IDLE_TIME = 120;   // 写空闲超时：2分钟（发送心跳）
+    private static final int ALL_IDLE_TIME = 0;        // 读写都空闲超时：0表示不启用
+
     public void connect(String serverAddress, int serverPort, String password, int remotePort, String proxyAddress, int proxyPort) throws IOException, InterruptedException {
         TcpConnection natxConnection = new TcpConnection();
         ChannelFuture future = natxConnection.connect(serverAddress, serverPort, new ChannelInitializer<SocketChannel>() {
@@ -24,9 +32,9 @@ public class NatxClient {
             public void initChannel(SocketChannel ch) throws Exception {
                 NatxClientHandler natxClientHandler = new NatxClientHandler(remotePort, password,
                         proxyAddress, proxyPort);
-                ch.pipeline().addLast(new LengthFieldBasedFrameDecoder(Integer.MAX_VALUE, 0, 4, 0, 4),
+                ch.pipeline().addLast(new LengthFieldBasedFrameDecoder(MAX_FRAME_LENGTH, 0, 4, 0, 4),
                         new NatxMessageDecoder(), new NatxMessageEncoder(),
-                        new IdleStateHandler(60, 30, 0), natxClientHandler);
+                        new IdleStateHandler(READER_IDLE_TIME, WRITER_IDLE_TIME, ALL_IDLE_TIME), natxClientHandler);
             }
         });
 

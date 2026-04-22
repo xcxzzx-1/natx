@@ -14,6 +14,14 @@ import io.netty.handler.timeout.IdleStateHandler;
  */
 public class NatxServer {
 
+    // 最大帧长度：100MB + 一些额外空间用于 metaData 和长度字段
+    private static final int MAX_FRAME_LENGTH = 100 * 1024 * 1024 + 1024 * 1024;
+    
+    // 超时配置（单位：秒）
+    private static final int READER_IDLE_TIME = 300;   // 读空闲超时：5分钟
+    private static final int WRITER_IDLE_TIME = 120;   // 写空闲超时：2分钟（发送心跳）
+    private static final int ALL_IDLE_TIME = 0;        // 读写都空闲超时：0表示不启用
+
     public void start(int port, String password) throws InterruptedException {
 
         TcpServer natxClientServer = new TcpServer();
@@ -22,9 +30,15 @@ public class NatxServer {
             public void initChannel(SocketChannel ch)
                     throws Exception {
                 NatxServerHandler natxServerHandler = new NatxServerHandler(password);
-                ch.pipeline().addLast(new LengthFieldBasedFrameDecoder(Integer.MAX_VALUE, 0, 4, 0, 4),
+                // LengthFieldBasedFrameDecoder 参数：
+                // maxFrameLength: 最大帧长度
+                // lengthFieldOffset: 长度字段偏移量（0）
+                // lengthFieldLength: 长度字段长度（4字节）
+                // lengthAdjustment: 长度调整值（0）
+                // initialBytesToStrip: 跳过的初始字节数（0，保留长度字段）
+                ch.pipeline().addLast(new LengthFieldBasedFrameDecoder(MAX_FRAME_LENGTH, 0, 4, 0, 4),
                         new NatxMessageDecoder(), new NatxMessageEncoder(),
-                        new IdleStateHandler(60, 30, 0), natxServerHandler);
+                        new IdleStateHandler(READER_IDLE_TIME, WRITER_IDLE_TIME, ALL_IDLE_TIME), natxServerHandler);
             }
         });
     }

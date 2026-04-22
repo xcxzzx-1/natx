@@ -11,11 +11,13 @@ import io.netty.channel.socket.nio.NioServerSocketChannel;
 public class TcpServer {
 
     private Channel channel;
+    private EventLoopGroup bossGroup;
+    private EventLoopGroup workerGroup;
 
     public synchronized void bind(int port, ChannelInitializer channelInitializer) throws InterruptedException {
 
-        EventLoopGroup bossGroup = new NioEventLoopGroup();
-        EventLoopGroup workerGroup = new NioEventLoopGroup();
+        bossGroup = new NioEventLoopGroup(1); // boss group 只需要一个线程
+        workerGroup = new NioEventLoopGroup();
 
         try {
             ServerBootstrap b = new ServerBootstrap();
@@ -25,12 +27,10 @@ public class TcpServer {
                     .childOption(ChannelOption.SO_KEEPALIVE, true);
             channel = b.bind(port).sync().channel();
             channel.closeFuture().addListener((ChannelFutureListener) future -> {
-                workerGroup.shutdownGracefully();
-                bossGroup.shutdownGracefully();
+                shutdownGracefully();
             });
         } catch (Exception e) {
-            workerGroup.shutdownGracefully();
-            bossGroup.shutdownGracefully();
+            shutdownGracefully();
             throw e;
         }
     }
@@ -38,6 +38,15 @@ public class TcpServer {
     public synchronized void close() {
         if (channel != null) {
             channel.close();
+        }
+    }
+    
+    private void shutdownGracefully() {
+        if (workerGroup != null) {
+            workerGroup.shutdownGracefully();
+        }
+        if (bossGroup != null) {
+            bossGroup.shutdownGracefully();
         }
     }
 }

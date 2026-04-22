@@ -12,6 +12,7 @@ import io.netty.channel.group.DefaultChannelGroup;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.handler.codec.bytes.ByteArrayDecoder;
 import io.netty.handler.codec.bytes.ByteArrayEncoder;
+import io.netty.handler.timeout.IdleStateHandler;
 import io.netty.util.concurrent.GlobalEventExecutor;
 
 import java.util.HashMap;
@@ -29,6 +30,11 @@ public class NatxClientHandler extends NatxCommonHandler {
 
     private ConcurrentHashMap<String, NatxCommonHandler> channelHandlerMap = new ConcurrentHashMap<>();
     private ChannelGroup channelGroup = new DefaultChannelGroup(GlobalEventExecutor.INSTANCE);
+    
+    // 代理连接超时配置（单位：秒）- 比控制连接更长
+    private static final int PROXY_READER_IDLE_TIME = 600;   // 读空闲：10分钟
+    private static final int PROXY_WRITER_IDLE_TIME = 300;   // 写空闲：5分钟
+    private static final int PROXY_ALL_IDLE_TIME = 0;        // 读写都空闲：不启用
 
     public NatxClientHandler(int port, String password, String proxyAddress, int proxyPort) {
         this.port = port;
@@ -45,9 +51,14 @@ public class NatxClientHandler extends NatxCommonHandler {
         natxMessage.setType(NatxMessageType.REGISTER);
         HashMap<String, Object> metaData = new HashMap<>();
         metaData.put("port", port);
-        metaData.put("password", password);
+        // 如果 password 为 null，使用空字符串代替，避免序列化问题
+        metaData.put("password", password != null ? password : "");
         natxMessage.setMetaData(metaData);
         ctx.writeAndFlush(natxMessage);
+        
+        if (password == null) {
+            System.out.println("Warning: No password specified, connection may be rejected by server");
+        }
 
         super.channelActive(ctx);
     }
@@ -96,14 +107,22 @@ public class NatxClientHandler extends NatxCommonHandler {
 
         try {
             NatxClientHandler thisHandler = this;
+            String channelId = natxMessage.getMetaData().get("channelId").toString();
+            LocalProxyHandler localProxyHandler = new LocalProxyHandler(thisHandler, channelId);
+            
             TcpConnection localConnection = new TcpConnection();
             localConnection.connect(proxyAddress, proxyPort, new ChannelInitializer<SocketChannel>() {
                 @Override
                 public void initChannel(SocketChannel ch) throws Exception {
-                    LocalProxyHandler localProxyHandler = new LocalProxyHandler(thisHandler, natxMessage.getMetaData().get("channelId").toString());
-                    ch.pipeline().addLast(new ByteArrayDecoder(), new ByteArrayEncoder(), localProxyHandler);
+                    // 为代理连接添加较长的超时时间
+                    ch.pipeline().addLast(
+                        new IdleStateHandler(PROXY_READER_IDLE_TIME, PROXY_WRITER_IDLE_TIME, PROXY_ALL_IDLE_TIME),
+                        new ByteArrayDecoder(), 
+                        new ByteArrayEncoder(), 
+                        localProxyHandler
+                    );
 
-                    channelHandlerMap.put(natxMessage.getMetaData().get("channelId").toString(), localProxyHandler);
+                    channelHandlerMap.put(channelId, localProxyHandler);
                     channelGroup.add(ch);
                 }
             });
