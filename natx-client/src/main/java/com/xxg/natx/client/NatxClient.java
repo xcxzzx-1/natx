@@ -20,9 +20,9 @@ public class NatxClient {
     // 最大帧长度：100MB + 一些额外空间用于 metaData 和长度字段
     private static final int MAX_FRAME_LENGTH = 100 * 1024 * 1024 + 1024 * 1024;
     
-    // 超时配置（单位：秒）
-    private static final int READER_IDLE_TIME = 300;   // 读空闲超时：5分钟
-    private static final int WRITER_IDLE_TIME = 120;   // 写空闲超时：2分钟（发送心跳）
+    // 超时配置（单位：秒）- 调整为更宽松的配置
+    private static final int READER_IDLE_TIME = 600;   // 读空闲超时：10分钟（增加以容忍更长的空闲）
+    private static final int WRITER_IDLE_TIME = 180;   // 写空闲超时：3分钟（发送心跳）
     private static final int ALL_IDLE_TIME = 0;        // 读写都空闲超时：0表示不启用
 
     public void connect(String serverAddress, int serverPort, String password, int remotePort, String proxyAddress, int proxyPort) throws IOException, InterruptedException {

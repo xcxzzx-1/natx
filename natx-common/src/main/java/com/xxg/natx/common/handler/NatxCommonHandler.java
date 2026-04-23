@@ -34,13 +34,22 @@ public class NatxCommonHandler extends ChannelInboundHandlerAdapter {
         if (evt instanceof IdleStateEvent) {
             IdleStateEvent e = (IdleStateEvent) evt;
             if (e.state() == IdleState.READER_IDLE) {
-                System.out.println("Read idle loss connection.");
+                // 读空闲：长时间未收到数据，可能是网络问题或对端已断开
+                System.out.println("[" + ctx.channel().id().asShortText() + "] Read idle timeout, closing connection.");
                 ctx.close();
             } else if (e.state() == IdleState.WRITER_IDLE) {
+                // 写空闲：长时间未发送数据，发送心跳包保持连接活跃
                 NatxMessage natxMessage = new NatxMessage();
                 natxMessage.setType(NatxMessageType.KEEPALIVE);
-                ctx.writeAndFlush(natxMessage);
+                ctx.writeAndFlush(natxMessage).addListener(future -> {
+                    if (future.isSuccess()) {
+                        System.out.println("[" + ctx.channel().id().asShortText() + "] Heartbeat sent.");
+                    } else {
+                        System.out.println("[" + ctx.channel().id().asShortText() + "] Heartbeat failed: " + future.cause().getMessage());
+                    }
+                });
             }
         }
+        super.userEventTriggered(ctx, evt);
     }
 }
